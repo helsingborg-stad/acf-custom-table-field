@@ -385,6 +385,84 @@
 
 		};
 
+		// CELL CONTENT {
+		//
+		// Cells can contain HTML from other users, so it is never added to the page as HTML.
+		// "data-source" has the HTML of the cell, which is what is edited and saved.
+		// The cell itself only shows the elements below, without their other attributes.
+
+			t.cell_preview_elements = [ 'A', 'ABBR', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DEL', 'DIV', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'IMG', 'LI', 'OL', 'P', 'PRE', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U', 'UL' ];
+
+			t.cell_get_html = function( obj_cont ) {
+
+				return obj_cont.attr( 'data-source' ) || '';
+			};
+
+			t.cell_set_html = function( obj_cont, html ) {
+
+				// scripts and event handlers do not run in a document created by DOMParser
+				var body = new DOMParser().parseFromString( '<!DOCTYPE html><body>' + html, 'text/html' ).body;
+
+				obj_cont.attr( 'data-source', body.innerHTML ).empty();
+
+				t.cell_append_preview( obj_cont[ 0 ], body );
+			};
+
+			t.cell_append_preview = function( target, source ) {
+
+				$.each( source.childNodes, function( i, node ) {
+
+					if ( node.nodeType === 3 ) {
+
+						target.appendChild( document.createTextNode( node.nodeValue ) );
+					}
+					else if ( node.nodeType === 1 && t.cell_preview_elements.indexOf( node.tagName ) !== -1 ) {
+
+						var element = document.createElement( node.tagName );
+
+						if ( node.tagName === 'A' ) {
+
+							t.cell_copy_url( node, element, 'href' );
+						}
+
+						if ( node.tagName === 'IMG' ) {
+
+							t.cell_copy_url( node, element, 'src' );
+							element.alt = node.getAttribute( 'alt' ) || '';
+						}
+
+						t.cell_append_preview( element, node );
+						target.appendChild( element );
+					}
+					else if ( node.nodeType === 1 ) {
+
+						// shows the code of other elements
+						target.appendChild( document.createTextNode( node.outerHTML ) );
+					}
+				} );
+			};
+
+			t.cell_copy_url = function( from, to, name ) {
+
+				var url = from.getAttribute( name );
+
+				if ( url === null ) {
+
+					return;
+				}
+
+				// leaves out "javascript:" and other URLs that can run code
+				var link = document.createElement( 'a' );
+				link.href = url;
+
+				if ( [ 'http:', 'https:', 'mailto:', 'tel:' ].indexOf( link.protocol ) !== -1 ) {
+
+					to.setAttribute( name, url );
+				}
+			};
+
+		// }
+
 		t.table_render = function( p ) {
 
 			// TABLE HTML MAIN {
@@ -426,7 +504,10 @@
 
 					for ( i in p.data.h ) {
 
-						p.obj_header_insert.before( t.param.htmltable.header_cell.replace( '<!--ph-->', p.data.h[ i ].c.replace( /xxx&quot/g, '"' ) ) );
+						var header_cell = $( t.param.htmltable.header_cell );
+
+						t.cell_set_html( header_cell.find( '.acf-table-header-cont' ), p.data.h[ i ].c.replace( /xxx&quot/g, '"' ) );
+						p.obj_header_insert.before( header_cell );
 					}
 				}
 
@@ -458,7 +539,10 @@
 
 						for( i in p.data.b[ row_i ] ) {
 
-							row_insert.before( t.param.htmltable.body_cell.replace( '<!--ph-->', p.data.b[ row_i ][ i ].c.replace( /xxx&quot/g, '"' ) ) );
+							var body_cell = $( t.param.htmltable.body_cell );
+
+							t.cell_set_html( body_cell.find( '.acf-table-body-cont' ), p.data.b[ row_i ][ i ].c.replace( /xxx&quot/g, '"' ) );
+							row_insert.before( body_cell );
 						}
 
 						row_i = row_i + 1
@@ -853,7 +937,7 @@
 				p.obj_table.find( '.acf-table-header-cont' ).each( function() {
 
 					p.data.h[ i ] = {};
-					p.data.h[ i ].c = $( this ).html();
+					p.data.h[ i ].c = t.cell_get_html( $( this ) );
 
 					i = i + 1;
 				} );
@@ -872,7 +956,7 @@
 					$( this ).find( '.acf-table-body-cell .acf-table-body-cont' ).each( function() {
 
 						p.data.b[ i ][ i2 ] = {};
-						p.data.b[ i ][ i2 ].c = $( this ).html();
+						p.data.b[ i ][ i2 ].c = t.cell_get_html( $( this ) );
 
 						i2 = i2 + 1;
 					} );
@@ -896,7 +980,7 @@
 
 				p.data = t.update_table_data_version( p.data );
 
-				p.obj_root.find( 'input.table' ).val( encodeURIComponent( JSON.stringify( p.data ).replace( /\\"/g, '\\"' ) ) );
+				p.obj_root.find( 'input.table' ).val( encodeURIComponent( JSON.stringify( p.data ) ) );
 
 			// }
 		};
@@ -950,12 +1034,13 @@
 
 			if ( p['that'] ) {
 
-				var that_val = p['that'].find( '.acf-table-body-cont, .acf-table-header-cont' ).html();
+				var that_val = t.cell_get_html( p['that'].find( '.acf-table-body-cont, .acf-table-header-cont' ) );
 
 				t.state.current_cell_obj = p['that'];
 				t.state.cell_editor_is_open = true;
 
-				p['that'].prepend( t.param.htmleditor ).find( '.acf-table-cell-editor-textarea' ).html( that_val ).focus();
+				// "<" is escaped so that the content can not close the textarea
+				p['that'].prepend( t.param.htmleditor ).find( '.acf-table-cell-editor-textarea' ).html( that_val.replace( /</g, '&lt;' ) ).focus();
 			}
 		};
 
@@ -1053,7 +1138,7 @@
 				cell_editor_val = cell_editor_val.replace( /\<(script)/ig, '&#060;$1' );
 				cell_editor_val = cell_editor_val.replace( /\<\/(script)/ig, '&#060;/$1' );
 
-				cell_editor.next().html( cell_editor_val );
+				t.cell_set_html( cell_editor.next(), cell_editor_val );
 
 				t.table_build_json( p );
 
