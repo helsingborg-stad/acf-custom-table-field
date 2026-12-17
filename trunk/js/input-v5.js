@@ -415,11 +415,13 @@
 
 		// CELL CONTENT {
 		//
-		// Cells can contain HTML from other users, so it is never added to the page as HTML.
-		// "data-source" has the HTML of the cell, which is what is edited and saved.
-		// The cell itself only shows the elements below, without their other attributes.
+		// Cells can contain HTML from other users. "data-source" has the HTML of the cell,
+		// which is what is edited and saved. The cell itself only shows sanitized HTML.
 
-			t.cell_preview_elements = [ 'A', 'ABBR', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DEL', 'DIV', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'IMG', 'LI', 'OL', 'P', 'PRE', 'S', 'SMALL', 'SPAN', 'STRONG', 'SUB', 'SUP', 'U', 'UL' ];
+			t.cell_sanitize = function( html ) {
+
+				return DOMPurify.sanitize( html, { ADD_ATTR: [ 'target' ] } );
+			};
 
 			t.cell_get_html = function( obj_cont ) {
 
@@ -428,65 +430,7 @@
 
 			t.cell_set_html = function( obj_cont, html ) {
 
-				// scripts and event handlers do not run in a document created by DOMParser
-				var body = new DOMParser().parseFromString( '<!DOCTYPE html><body>' + html, 'text/html' ).body;
-
-				obj_cont.attr( 'data-source', body.innerHTML ).empty();
-
-				t.cell_append_preview( obj_cont[ 0 ], body );
-			};
-
-			t.cell_append_preview = function( target, source ) {
-
-				$.each( source.childNodes, function( i, node ) {
-
-					if ( node.nodeType === 3 ) {
-
-						target.appendChild( document.createTextNode( node.nodeValue ) );
-					}
-					else if ( node.nodeType === 1 && t.cell_preview_elements.indexOf( node.tagName ) !== -1 ) {
-
-						var element = document.createElement( node.tagName );
-
-						if ( node.tagName === 'A' ) {
-
-							t.cell_copy_url( node, element, 'href' );
-						}
-
-						if ( node.tagName === 'IMG' ) {
-
-							t.cell_copy_url( node, element, 'src' );
-							element.alt = node.getAttribute( 'alt' ) || '';
-						}
-
-						t.cell_append_preview( element, node );
-						target.appendChild( element );
-					}
-					else if ( node.nodeType === 1 ) {
-
-						// shows the code of other elements
-						target.appendChild( document.createTextNode( node.outerHTML ) );
-					}
-				} );
-			};
-
-			t.cell_copy_url = function( from, to, name ) {
-
-				var url = from.getAttribute( name );
-
-				if ( url === null ) {
-
-					return;
-				}
-
-				// leaves out "javascript:" and other URLs that can run code
-				var link = document.createElement( 'a' );
-				link.href = url;
-
-				if ( [ 'http:', 'https:', 'mailto:', 'tel:' ].indexOf( link.protocol ) !== -1 ) {
-
-					to.setAttribute( name, url );
-				}
+				obj_cont.attr( 'data-source', html ).html( t.cell_sanitize( html ) );
 			};
 
 		// }
@@ -1174,7 +1118,11 @@
 				cell_editor_val = cell_editor_val.replace( /\<(script)/ig, '&#060;$1' );
 				cell_editor_val = cell_editor_val.replace( /\<\/(script)/ig, '&#060;/$1' );
 
-				t.cell_set_html( cell_editor.next(), cell_editor_val );
+				// keeps the content as it is when it was not edited
+				if ( cell_editor_textarea.val() !== cell_editor_textarea.prop( 'defaultValue' ) ) {
+
+					t.cell_set_html( cell_editor.next(), t.cell_sanitize( cell_editor_val ) );
+				}
 
 				t.table_build_json( p );
 
