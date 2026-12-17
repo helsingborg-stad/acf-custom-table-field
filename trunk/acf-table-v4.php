@@ -142,7 +142,7 @@
 				}
 
 				$e .= '<div class="acf-input-wrap">';
-					$e .= '<input type="hidden" data-field-options="' . urlencode( wp_json_encode( $data_field ) ) . '" id="' . $field['id'] . '"  class="' . $field['class'] . '" name="' . $field['name'] . '" value="' . $field['value'] . '"/>';
+					$e .= '<input type="hidden" data-field-options="' . urlencode( wp_json_encode( $data_field ) ) . '" id="' . $field['id'] . '"  class="' . $field['class'] . '" name="' . $field['name'] . '" value="' . esc_attr( $field['value'] ) . '"/>';
 				$e .= '</div>';
 
 			$e .= '</div>';
@@ -168,7 +168,8 @@
 			// Note: This function can be removed if not used
 
 			/// scripts
-			wp_enqueue_script( 'acf-input-table', $this->settings['dir_url'] . 'js/input-v4.js', array( 'jquery', 'acf-input' ), $this->settings['version'], true );
+			wp_register_script( 'acf-table-dompurify', $this->settings['dir_url'] . 'js/vendor/purify.min.js', array(), '3.5.1', true );
+			wp_enqueue_script( 'acf-input-table', $this->settings['dir_url'] . 'js/input-v4.js', array( 'jquery', 'acf-input', 'acf-table-dompurify' ), $this->settings['version'], true );
 
 			// styles
 			wp_register_style( 'acf-input-table', $this->settings['dir_url'] . 'css/input.css', array( 'acf-input' ), $this->settings['version'] );
